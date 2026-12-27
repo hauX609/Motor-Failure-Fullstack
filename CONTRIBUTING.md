@@ -19,6 +19,8 @@ Thanks for contributing to Motor Failure Fullstack.
 Frontend:
 ```bash
 cd motor_failure
+npm run lint
+npm test
 npm run build
 ```
 
@@ -26,7 +28,12 @@ Backend:
 ```bash
 cd motor_failure_prediction
 python3 -m py_compile app.py
+pip install -r requirements-dev.txt
+pytest
 ```
+
+Both run automatically in CI (`.github/workflows/ci.yml`) on every push/PR
+to `main` — run them locally first so a PR doesn't fail there.
 
 ## Pull Requests
 - Explain what changed and why.

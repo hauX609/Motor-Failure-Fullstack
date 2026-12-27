@@ -12,8 +12,8 @@ Describe what this PR changes and why.
 
 ## Validation
 
-- [ ] Frontend build passes (`npm run build` in `motor_failure`)
-- [ ] Backend syntax checks pass (`python3 -m py_compile app.py` in `motor_failure_prediction`)
+- [ ] Frontend lint, tests, and build pass (`npm run lint && npm test && npm run build` in `motor_failure`)
+- [ ] Backend syntax check and tests pass (`python3 -m py_compile app.py && pytest` in `motor_failure_prediction`)
 - [ ] Manual smoke test completed
 
 ## Screenshots / Logs

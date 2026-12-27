@@ -92,8 +92,13 @@ docker compose up --build
 
 Frontend: `http://localhost:8080` · Backend: `http://localhost:5001`
 
-The backend image bakes in the trained model files (`.keras`/`.pkl`) for a
-self-contained demo. `.env`/`.env.*` are never baked into either image
+If present in the build context, the backend image bakes in the trained
+model files (`.keras`/`.pkl`) for a self-contained demo -- but those files
+are gitignored (see `.gitignore`), so a fresh `git clone` won't have them.
+Without them the app automatically falls back to its documented heuristic
+prediction path (the same one the test suite runs against) rather than
+failing; run `train_model.py` first (see below) to get real LSTM
+predictions instead. `.env`/`.env.*` are never baked into either image
 (see `.dockerignore` in each service) — real secrets go in at runtime via
 `docker run --env-file` or compose's `environment:`. The frontend's
 `VITE_*` variables are build args, not runtime env vars, since Vite
@@ -116,9 +121,13 @@ Never commit real secrets (`MOTOR_API_KEY`, SMTP credentials, etc).
 
 ## Testing and Quality
 
-Frontend:
+Frontend tests (49 tests covering auth, API error handling, data
+normalization, and the mock/live runtime switch) and build:
 ```bash
 cd motor_failure
+npm install
+npm run lint
+npm test
 npm run build
 ```
 
