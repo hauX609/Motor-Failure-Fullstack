@@ -1,0 +1,24 @@
+# Secrets: must never be baked into an image layer. Pass real values at
+# runtime instead (docker run --env-file, or compose's env_file/environment).
+.env
+.env.*
+!.env.example
+
+# Generated at container start by docker-entrypoint.sh, or mounted as a
+# volume for persistence -- baking in a snapshot would ship stale/dev data.
+*.db
+*.db-journal
+
+# Not needed at runtime
+tests/
+pytest.ini
+requirements-dev.txt
+model_backup_pre_retrain/
+model_backup_v2_leakage_fixed_uncapped/
+evaluation/
+*.log
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
+.git/
