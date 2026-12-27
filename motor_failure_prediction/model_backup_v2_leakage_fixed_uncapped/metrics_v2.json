@@ -1,0 +1,316 @@
+{
+  "subsets": {
+    "FD001": {
+      "subset": "FD001",
+      "n_engines": 100,
+      "classification": {
+        "accuracy": 0.89,
+        "per_class": {
+          "Optimal": {
+            "precision": 0.9846153846153847,
+            "recall": 0.9552238805970149,
+            "f1": 0.9696969696969697,
+            "support": 67
+          },
+          "Degrading": {
+            "precision": 0.8333333333333334,
+            "recall": 0.6521739130434783,
+            "f1": 0.7317073170731707,
+            "support": 23
+          },
+          "Critical": {
+            "precision": 0.5882352941176471,
+            "recall": 1.0,
+            "f1": 0.7407407407407407,
+            "support": 10
+          }
+        },
+        "macro_f1": 0.814048342503627,
+        "confusion_matrix": {
+          "labels": [
+            "Optimal",
+            "Degrading",
+            "Critical"
+          ],
+          "matrix": [
+            [
+              64,
+              3,
+              0
+            ],
+            [
+              1,
+              15,
+              7
+            ],
+            [
+              0,
+              0,
+              10
+            ]
+          ]
+        }
+      },
+      "regression": {
+        "rmse_cycles": 23.29400604819698,
+        "mae_cycles": 17.13048553466797,
+        "r2": 0.6857836246490479,
+        "pearson_correlation": 0.9113115369690853,
+        "nasa_phm_score": 7757.040883048967,
+        "nasa_phm_score_per_engine": 77.57040883048967
+      }
+    },
+    "FD002": {
+      "subset": "FD002",
+      "n_engines": 259,
+      "classification": {
+        "accuracy": 0.888030888030888,
+        "per_class": {
+          "Optimal": {
+            "precision": 0.9813664596273292,
+            "recall": 0.9239766081871345,
+            "f1": 0.9518072289156626,
+            "support": 171
+          },
+          "Degrading": {
+            "precision": 0.6226415094339622,
+            "recall": 0.7857142857142857,
+            "f1": 0.6947368421052632,
+            "support": 42
+          },
+          "Critical": {
+            "precision": 0.8666666666666667,
+            "recall": 0.8478260869565217,
+            "f1": 0.8571428571428571,
+            "support": 46
+          }
+        },
+        "macro_f1": 0.8345623093879276,
+        "confusion_matrix": {
+          "labels": [
+            "Optimal",
+            "Degrading",
+            "Critical"
+          ],
+          "matrix": [
+            [
+              158,
+              13,
+              0
+            ],
+            [
+              3,
+              33,
+              6
+            ],
+            [
+              0,
+              7,
+              39
+            ]
+          ]
+        }
+      },
+      "regression": {
+        "rmse_cycles": 25.97258663182503,
+        "mae_cycles": 19.286449432373047,
+        "r2": 0.7667571902275085,
+        "pearson_correlation": 0.8854796361646549,
+        "nasa_phm_score": 9481.786810836213,
+        "nasa_phm_score_per_engine": 36.6092154858541
+      }
+    },
+    "FD003": {
+      "subset": "FD003",
+      "n_engines": 100,
+      "classification": {
+        "accuracy": 0.88,
+        "per_class": {
+          "Optimal": {
+            "precision": 0.9846153846153847,
+            "recall": 0.9014084507042254,
+            "f1": 0.9411764705882353,
+            "support": 71
+          },
+          "Degrading": {
+            "precision": 0.6666666666666666,
+            "recall": 0.7368421052631579,
+            "f1": 0.7,
+            "support": 19
+          },
+          "Critical": {
+            "precision": 0.7142857142857143,
+            "recall": 1.0,
+            "f1": 0.8333333333333334,
+            "support": 10
+          }
+        },
+        "macro_f1": 0.8248366013071896,
+        "confusion_matrix": {
+          "labels": [
+            "Optimal",
+            "Degrading",
+            "Critical"
+          ],
+          "matrix": [
+            [
+              64,
+              7,
+              0
+            ],
+            [
+              1,
+              14,
+              4
+            ],
+            [
+              0,
+              0,
+              10
+            ]
+          ]
+        }
+      },
+      "regression": {
+        "rmse_cycles": 32.16550560735153,
+        "mae_cycles": 23.301420211791992,
+        "r2": 0.39622944593429565,
+        "pearson_correlation": 0.885771661426384,
+        "nasa_phm_score": 564195.9720957169,
+        "nasa_phm_score_per_engine": 5641.959720957168
+      }
+    },
+    "FD004": {
+      "subset": "FD004",
+      "n_engines": 248,
+      "classification": {
+        "accuracy": 0.9153225806451613,
+        "per_class": {
+          "Optimal": {
+            "precision": 0.9644970414201184,
+            "recall": 0.9702380952380952,
+            "f1": 0.9673590504451038,
+            "support": 168
+          },
+          "Degrading": {
+            "precision": 0.7804878048780488,
+            "recall": 0.7272727272727273,
+            "f1": 0.7529411764705882,
+            "support": 44
+          },
+          "Critical": {
+            "precision": 0.8421052631578947,
+            "recall": 0.8888888888888888,
+            "f1": 0.8648648648648649,
+            "support": 36
+          }
+        },
+        "macro_f1": 0.8617216972601857,
+        "confusion_matrix": {
+          "labels": [
+            "Optimal",
+            "Degrading",
+            "Critical"
+          ],
+          "matrix": [
+            [
+              163,
+              5,
+              0
+            ],
+            [
+              6,
+              32,
+              6
+            ],
+            [
+              0,
+              4,
+              32
+            ]
+          ]
+        }
+      },
+      "regression": {
+        "rmse_cycles": 31.610373269580155,
+        "mae_cycles": 23.476537704467773,
+        "r2": 0.6638855934143066,
+        "pearson_correlation": 0.8777641307846331,
+        "nasa_phm_score": 64209.71163354239,
+        "nasa_phm_score_per_engine": 258.91012755460645
+      }
+    }
+  },
+  "overall": {
+    "n_engines": 707,
+    "classification": {
+      "accuracy": 0.8967468175388967,
+      "macro_f1": 0.8404256358322281,
+      "classification_report": {
+        "Optimal": {
+          "precision": 0.9760869565217392,
+          "recall": 0.9412997903563941,
+          "f1-score": 0.9583778014941302,
+          "support": 477.0
+        },
+        "Degrading": {
+          "precision": 0.706766917293233,
+          "recall": 0.734375,
+          "f1-score": 0.7203065134099617,
+          "support": 128.0
+        },
+        "Critical": {
+          "precision": 0.7982456140350878,
+          "recall": 0.8921568627450981,
+          "f1-score": 0.8425925925925926,
+          "support": 102.0
+        },
+        "accuracy": 0.8967468175388967,
+        "macro avg": {
+          "precision": 0.8270331626166866,
+          "recall": 0.855943884367164,
+          "f1-score": 0.8404256358322281,
+          "support": 707.0
+        },
+        "weighted avg": {
+          "precision": 0.9016700089193528,
+          "recall": 0.8967468175388967,
+          "f1-score": 0.8985712722399147,
+          "support": 707.0
+        }
+      },
+      "confusion_matrix": {
+        "labels": [
+          "Optimal",
+          "Degrading",
+          "Critical"
+        ],
+        "matrix": [
+          [
+            449,
+            28,
+            0
+          ],
+          [
+            11,
+            94,
+            23
+          ],
+          [
+            0,
+            11,
+            91
+          ]
+        ]
+      }
+    },
+    "regression": {
+      "rmse_cycles": 28.648074901509638,
+      "mae_cycles": 21.019183514352566,
+      "r2": 0.6853564888136174,
+      "pearson_correlation": 0.8781579359402445,
+      "nasa_phm_score": 645644.5114231443,
+      "nasa_phm_score_per_engine": 913.2171307258052
+    }
+  }
+}
