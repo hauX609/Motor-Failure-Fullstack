@@ -5,6 +5,7 @@ flask
 flask-cors
 python-dotenv
 gunicorn
+pyyaml
 
 # Data handling and numerical operations
 joblib

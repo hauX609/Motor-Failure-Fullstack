@@ -1,0 +1,974 @@
+openapi: 3.0.3
+
+info:
+  title: Motor Failure Prediction API
+  version: "1.0.0"
+  description: |
+    REST API for motor health monitoring, OTP-based authentication, LSTM-based
+    status/RUL prediction, alerting, and fleet analytics.
+
+    Two auth methods are accepted on protected routes, tried in this order:
+    1. `Authorization: Bearer <token>` — a session token from `/auth/verify-otp`.
+    2. `X-API-Key: <key>` — a static service key, for server-to-server use.
+
+servers:
+  - url: http://localhost:5001
+    description: Local development
+
+tags:
+  - name: System
+  - name: Auth
+  - name: Motors
+  - name: Predictions
+  - name: Alerts
+  - name: Insights
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque session token
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+
+  responses:
+    BadRequest:
+      description: Validation error
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: Missing or invalid credentials
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: Authenticated, but not authorized for this action
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Resource does not exist
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: Resource already exists
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    TooManyRequests:
+      description: Rate limit exceeded
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    ServerError:
+      description: Unexpected server error
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    ServiceUnavailable:
+      description: A dependency (model, database) isn't ready
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+  schemas:
+    Error:
+      type: object
+      properties:
+        error: { type: string }
+      required: [error]
+
+    MotorStatus:
+      type: string
+      enum: [Optimal, Degrading, Critical]
+
+    AlertSeverity:
+      type: string
+      enum: [Warning, Degrading, Critical]
+
+    Motor:
+      type: object
+      properties:
+        motor_id: { type: string, example: Motor-PLT-01 }
+        motor_type: { type: string, example: AC Induction }
+        installation_date: { type: string, format: date }
+        location: { type: string, nullable: true }
+        status: { $ref: '#/components/schemas/MotorStatus' }
+        latest_status: { $ref: '#/components/schemas/MotorStatus' }
+        active: { type: integer, enum: [0, 1] }
+
+    MotorDetail:
+      allOf:
+        - $ref: '#/components/schemas/Motor'
+        - type: object
+          properties:
+            id: { type: string, description: Alias of motor_id }
+            name: { type: string, description: Alias of motor_id }
+            model: { type: string, description: Alias of motor_type }
+            timestamp: { type: string, format: date-time }
+
+    MotorCreateRequest:
+      type: object
+      required: [motor_id, motor_type]
+      properties:
+        motor_id:
+          type: string
+          description: >-
+            Unique ID. Rejected if it contains SQL metacharacters
+            (', ", ;, --, /*, */).
+          example: Motor-PLT-10
+        motor_type: { type: string, example: AC Induction }
+        installation_date: { type: string, format: date, description: Defaults to today if omitted }
+        location: { type: string, nullable: true }
+
+    SensorReading:
+      type: object
+      description: One row of raw C-MAPSS-style telemetry for a motor.
+      properties:
+        id: { type: integer }
+        motor_id: { type: string }
+        timestamp: { type: string, format: date-time }
+        setting1: { type: number, nullable: true }
+        setting2: { type: number, nullable: true }
+        setting3: { type: number, nullable: true }
+        s1: { type: number, nullable: true }
+        s11: { type: number, nullable: true, description: 'Example of sensors s1-s21, all REAL/nullable' }
+
+    Alert:
+      type: object
+      properties:
+        alert_id: { type: integer }
+        motor_id: { type: string }
+        timestamp: { type: string, format: date-time }
+        severity: { $ref: '#/components/schemas/AlertSeverity' }
+        message: { type: string }
+        acknowledged: { type: integer, enum: [0, 1] }
+
+    User:
+      type: object
+      properties:
+        user_id: { type: integer }
+        username: { type: string }
+        email: { type: string, format: email }
+        role: { type: string, enum: [operator, supervisor, admin, owner] }
+
+    RegisterRequest:
+      type: object
+      required: [username, email, password]
+      properties:
+        username: { type: string, description: '3-30 chars: letters, numbers, _ . -' }
+        email: { type: string, format: email }
+        password: { type: string, format: password, minLength: 8 }
+
+    LoginRequest:
+      type: object
+      required: [identifier, password]
+      properties:
+        identifier: { type: string, description: username or email }
+        password: { type: string, format: password }
+
+    OtpIssuedResponse:
+      type: object
+      properties:
+        message: { type: string }
+        email: { type: string, format: email }
+        otp_expires_at: { type: string, format: date-time }
+        email_delivery: { type: string, description: 'e.g. sent, failed, skipped' }
+        dev_otp:
+          type: string
+          description: >-
+            Only present when DEV_OTP_IN_RESPONSE=true and real email
+            delivery failed/is unconfigured. Never present in production.
+        timestamp: { type: string, format: date-time }
+
+    VerifyOtpRequest:
+      type: object
+      required: [email, otp]
+      properties:
+        email: { type: string, format: email }
+        otp: { type: string, pattern: '^[0-9]{6}$' }
+
+    BearerSessionResponse:
+      type: object
+      properties:
+        message: { type: string }
+        token_type: { type: string, example: Bearer }
+        access_token: { type: string }
+        expires_at: { type: string, format: date-time }
+        user: { $ref: '#/components/schemas/User' }
+
+    ForgotPasswordRequest:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, format: email }
+
+    ResetPasswordRequest:
+      type: object
+      required: [token, email, new_password]
+      properties:
+        token: { type: string }
+        email: { type: string, format: email }
+        new_password: { type: string, format: password, minLength: 8 }
+
+    AdminCreateUserRequest:
+      type: object
+      required: [username, email]
+      properties:
+        username: { type: string }
+        email: { type: string, format: email }
+        password: { type: string, format: password, description: Auto-generated if omitted }
+        role: { type: string, enum: [operator, supervisor, admin, owner], default: operator }
+
+    PredictionResult:
+      type: object
+      properties:
+        motor_id: { type: string }
+        predicted_status: { $ref: '#/components/schemas/MotorStatus' }
+        predicted_rul:
+          type: number
+          description: Remaining Useful Life in cycles, capped at ~125 (see MODEL_METRICS.md)
+        probabilities:
+          type: array
+          items: { type: number }
+          description: Softmax probabilities, indexed [Optimal, Degrading, Critical]
+        previous_status: { $ref: '#/components/schemas/MotorStatus' }
+
+    BatchPredictRequest:
+      type: object
+      required: [motor_ids]
+      properties:
+        motor_ids:
+          type: array
+          items: { type: string }
+          minItems: 1
+        max_motors: { type: integer, description: 'Default/ceiling: 100' }
+
+    BatchPredictResponse:
+      type: object
+      properties:
+        success: { type: boolean }
+        total_requested: { type: integer }
+        successful_predictions: { type: integer }
+        failed_predictions: { type: integer }
+        alerts_created: { type: integer }
+        processing_time_seconds: { type: number }
+        predictions:
+          type: array
+          items: { $ref: '#/components/schemas/PredictionResult' }
+        failed_motors:
+          type: array
+          items:
+            type: object
+            properties:
+              motor_id: { type: string }
+              error: { type: string }
+              success: { type: boolean, enum: [false] }
+        timestamp: { type: string, format: date-time }
+
+    FeatureImportanceResponse:
+      type: object
+      properties:
+        motor_id: { type: string }
+        explanation_for: { type: string, enum: [status, rul] }
+        feature_importance:
+          type: object
+          additionalProperties: { type: number }
+          description: Mean |SHAP value| per feature, across the 50-cycle window
+        top_features:
+          type: array
+          description: Top 10 [feature_name, importance] pairs, sorted descending
+          items:
+            type: array
+            items: {}
+            minItems: 2
+            maxItems: 2
+        timestamp: { type: string, format: date-time }
+
+paths:
+  /health:
+    get:
+      tags: [System]
+      summary: Liveness probe
+      responses:
+        '200':
+          description: Process is up
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: ok }
+                  env: { type: string, example: development }
+
+  /ready:
+    get:
+      tags: [System]
+      summary: Readiness probe (database + model)
+      responses:
+        '200':
+          description: Ready or degraded (model in fallback mode)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, enum: [ready, degraded, unavailable] }
+                  checks:
+                    type: object
+                    properties:
+                      database:
+                        type: object
+                        properties:
+                          ok: { type: boolean }
+                          error: { type: string, nullable: true }
+                      model:
+                        type: object
+                        properties:
+                          ok: { type: boolean }
+                          trained_model_loaded: { type: boolean }
+                          fallback_active: { type: boolean }
+                          mode: { type: string }
+                          fallback_reason: { type: string, nullable: true }
+        '503':
+          description: Not ready
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Same shape as 200, with status unavailable
+
+  /openapi.json:
+    get:
+      tags: [System]
+      summary: This specification, as JSON
+      responses:
+        '200': { description: OK }
+
+  /dev/seed-demo-data:
+    post:
+      tags: [System]
+      summary: Seed demo motors/readings/alerts (non-production only)
+      security: [{ ApiKeyAuth: [] }]
+      responses:
+        '200': { description: Seeded }
+        '403': { description: 'Disabled when APP_ENV=production' }
+
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Register a new user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterRequest' }
+      responses:
+        '201':
+          description: User created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string }
+                  username: { type: string }
+                  email: { type: string }
+                  timestamp: { type: string, format: date-time }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Password check; issues an OTP to the user's email on success
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200':
+          description: OTP issued
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OtpIssuedResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /auth/resend-otp:
+    post:
+      tags: [Auth]
+      summary: Resend OTP, subject to per-hour and cooldown rate limits
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+      responses:
+        '200':
+          description: OTP resent
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OtpIssuedResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /auth/verify-otp:
+    post:
+      tags: [Auth]
+      summary: Exchange a valid OTP for a bearer session token
+      description: >-
+        Locks out further attempts for OTP_VERIFY_LOCKOUT_MINUTES after
+        OTP_MAX_VERIFY_ATTEMPTS consecutive failures.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VerifyOtpRequest' }
+      responses:
+        '200':
+          description: Session issued
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BearerSessionResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { description: Invalid or expired OTP }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { description: Locked out after too many failed attempts }
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Revoke the current bearer session
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: 'Logged out (or no bearer session was present)' }
+
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: Identify the current auth context
+      security: [{ BearerAuth: [] }, { ApiKeyAuth: [] }]
+      responses:
+        '200':
+          description: 'auth_mode is "bearer" (with user) or "api_key"'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  auth_mode: { type: string, enum: [bearer, api_key] }
+                  user: { $ref: '#/components/schemas/User' }
+                  timestamp: { type: string, format: date-time }
+
+  /auth/forgot-password:
+    post:
+      tags: [Auth]
+      summary: Request a password-reset email
+      description: Always returns 200, even for an unknown email, to avoid user enumeration.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ForgotPasswordRequest' }
+      responses:
+        '200': { description: Request accepted }
+        '400': { $ref: '#/components/responses/BadRequest' }
+
+  /auth/reset-password:
+    post:
+      tags: [Auth]
+      summary: Reset password using an emailed token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ResetPasswordRequest' }
+      responses:
+        '200': { description: Password changed }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { description: Invalid or expired reset token }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /auth/admin/create-user:
+    post:
+      tags: [Auth]
+      summary: Create a user as admin/owner, with an auto-generated password if none given
+      security: [{ BearerAuth: [] }, { ApiKeyAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdminCreateUserRequest' }
+      responses:
+        '201':
+          description: User created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string }
+                  username: { type: string }
+                  email: { type: string }
+                  role: { type: string }
+                  temporary_password: { type: string }
+                  timestamp: { type: string, format: date-time }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /motors:
+    get:
+      tags: [Motors]
+      summary: List motors
+      security: [{ BearerAuth: [] }, { ApiKeyAuth: [] }]
+      parameters:
+        - name: include_inactive
+          in: query
+          schema: { type: boolean, default: false }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  motors:
+                    type: array
+                    items: { $ref: '#/components/schemas/Motor' }
+                  count: { type: integer }
+                  include_inactive: { type: boolean }
+                  timestamp: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Motors]
+      summary: Create a motor
+      security: [{ BearerAuth: [] }, { ApiKeyAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MotorCreateRequest' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string }
+                  motor: { $ref: '#/components/schemas/Motor' }
+                  timestamp: { type: string, format: date-time }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /motors/{motor_id}:
+    get:
+      tags: [Motors]
+      summary: Get one motor's details
+      security: [{ BearerAuth: [] }, { ApiKeyAuth: [] }]
+      parameters:
+        - { name: motor_id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MotorDetail' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Motors]
+      summary: Deactivate (default) or hard-delete a motor
+      security: [{ BearerAuth: [] }, { ApiKeyAuth: [] }]
+      parameters:
+        - { name: motor_id, in: path, required: true, schema: { type: string } }
+        - name: hard
+          in: query
+          schema: { type: boolean, default: false }
+          description: true permanently deletes the row and its readings/alerts (FK cascade)
+      responses:
+        '200':
+          description: Deactivated or deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string }
+                  motor_id: { type: string }
+                  action: { type: string, enum: [deactivated, deleted] }
+                  timestamp: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /motors/{motor_id}/reactivate:
+    post:
+      tags: [Motors]
+      summary: Reactivate a deactivated motor
+      security: [{ BearerAuth: [] }, { ApiKeyAuth: [] }]
+      parameters:
+        - { name: motor_id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Reactivated }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /motors/readings/latest:
+    get:
+      tags: [Motors]
+      summary: Latest sensor reading per motor, across the whole fleet
+      security: [{ BearerAuth: [] }, { ApiKeyAuth: [] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  latest_readings:
+                    type: array
+                    items: { $ref: '#/components/schemas/SensorReading' }
+                  count: { type: integer }
+                  timestamp: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /motors/{motor_id}/readings:
+    get:
+      tags: [Motors]
+      summary: Historical sensor readings for one motor, chronological order
+      security: [{ BearerAuth: [] }, { ApiKeyAuth: [] }]
+      parameters:
+        - { name: motor_id, in: path, required: true, schema: { type: string } }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 200, maximum: 1000 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  motor_id: { type: string }
+                  readings:
+                    type: array
+                    items: { $ref: '#/components/schemas/SensorReading' }
+                  count: { type: integer }
+                  timestamp: { type: string, format: date-time }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /predict/{motor_id}:
+    get:
+      tags: [Predictions]
+      summary: Predict status + RUL for one motor from its last 50 readings
+      description: >-
+        Also persists the motor's status and, if severity increased, creates
+        an alert, as a side effect.
+      security: [{ BearerAuth: [] }, { ApiKeyAuth: [] }]
+      parameters:
+        - { name: motor_id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PredictionResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: Motor not found, or fewer than 50 readings available
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /predict/batch:
+    post:
+      tags: [Predictions]
+      summary: Predict status + RUL for a list of motors (max 100 by default)
+      security: [{ BearerAuth: [] }, { ApiKeyAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BatchPredictRequest' }
+      responses:
+        '200':
+          description: OK (per-motor failures are reported inside the body, not as an HTTP error)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BatchPredictResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: None of the requested motors have enough data }
+        '503': { description: Model not loaded }
+
+  /predict/all:
+    post:
+      tags: [Predictions]
+      summary: Predict status + RUL for every active motor in the fleet
+      security: [{ BearerAuth: [] }, { ApiKeyAuth: [] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BatchPredictResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: "No motors found, or none have enough data" }
+        '503': { description: Model not loaded }
+
+  /explain/status/{motor_id}:
+    get:
+      tags: [Predictions]
+      summary: SHAP feature importance behind the status classification
+      security: [{ BearerAuth: [] }, { ApiKeyAuth: [] }]
+      parameters:
+        - { name: motor_id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FeatureImportanceResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: Fewer than 50 readings available }
+        '503': { description: SHAP explainers not available }
+
+  /explain/rul/{motor_id}:
+    get:
+      tags: [Predictions]
+      summary: SHAP feature importance behind the RUL regression
+      security: [{ BearerAuth: [] }, { ApiKeyAuth: [] }]
+      parameters:
+        - { name: motor_id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FeatureImportanceResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: Fewer than 50 readings available }
+        '503': { description: SHAP explainers not available }
+
+  /alerts:
+    get:
+      tags: [Alerts]
+      summary: List alerts, optionally filtered
+      security: [{ BearerAuth: [] }, { ApiKeyAuth: [] }]
+      parameters:
+        - { name: motor_id, in: query, schema: { type: string } }
+        - { name: severity, in: query, schema: { $ref: '#/components/schemas/AlertSeverity' } }
+        - name: acknowledged
+          in: query
+          schema: { type: string, enum: [true, false, all], default: all }
+        - { name: limit, in: query, schema: { type: integer, default: 100, maximum: 1000 } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  alerts:
+                    type: array
+                    items: { $ref: '#/components/schemas/Alert' }
+                  count: { type: integer }
+                  timestamp: { type: string, format: date-time }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /alerts/{alert_id}/ack:
+    post:
+      tags: [Alerts]
+      summary: Acknowledge one alert
+      security: [{ BearerAuth: [] }, { ApiKeyAuth: [] }]
+      parameters:
+        - { name: alert_id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Acknowledged }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /alerts/batch/ack:
+    post:
+      tags: [Alerts]
+      summary: Acknowledge multiple alerts at once
+      security: [{ BearerAuth: [] }, { ApiKeyAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [alert_ids]
+              properties:
+                alert_ids:
+                  type: array
+                  items: { type: integer }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string }
+                  acknowledged_count: { type: integer }
+                  timestamp: { type: string, format: date-time }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /insights/status-distribution:
+    get:
+      tags: [Insights]
+      summary: Count of active motors per status
+      security: [{ BearerAuth: [] }, { ApiKeyAuth: [] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  distribution:
+                    type: object
+                    properties:
+                      Optimal: { type: integer }
+                      Degrading: { type: integer }
+                      Critical: { type: integer }
+                  timestamp: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /insights/alerts-trend:
+    get:
+      tags: [Insights]
+      summary: Daily alert counts by severity, over a window
+      security: [{ BearerAuth: [] }, { ApiKeyAuth: [] }]
+      parameters:
+        - { name: days, in: query, schema: { type: integer, default: 7, minimum: 1, maximum: 365 } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  days: { type: integer }
+                  trend:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        day: { type: string, format: date }
+                        severity: { $ref: '#/components/schemas/AlertSeverity' }
+                        count: { type: integer }
+                  timestamp: { type: string, format: date-time }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /insights/sensor-trend/{motor_id}:
+    get:
+      tags: [Insights]
+      summary: Time series + summary stats for one sensor on one motor
+      security: [{ BearerAuth: [] }, { ApiKeyAuth: [] }]
+      parameters:
+        - { name: motor_id, in: path, required: true, schema: { type: string } }
+        - name: sensor
+          in: query
+          schema: { type: string, default: s11 }
+          description: "s1 through s21, or setting1/setting2/setting3"
+        - { name: limit, in: query, schema: { type: integer, default: 200, maximum: 2000 } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  motor_id: { type: string }
+                  sensor: { type: string }
+                  points:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        timestamp: { type: string, format: date-time }
+                        value: { type: number, nullable: true }
+                  summary:
+                    type: object
+                    properties:
+                      min: { type: number }
+                      max: { type: number }
+                      avg: { type: number }
+                      count: { type: integer }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: No sensor data found for this motor }
+
+  /insights/fleet-overview:
+    get:
+      tags: [Insights]
+      summary: Fleet-wide KPI counters
+      security: [{ BearerAuth: [] }, { ApiKeyAuth: [] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  active_motors: { type: integer }
+                  open_alerts: { type: integer }
+                  total_sensor_readings: { type: integer }
+                  active_users: { type: integer }
+                  timestamp: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /insights/live/stream:
+    get:
+      tags: [Insights]
+      summary: Server-Sent Events stream of fleet snapshots
+      description: >-
+        `text/event-stream`. Each event's `data:` field is a JSON object with
+        `timestamp`, `fleet_overview`, `status_distribution`, and
+        `alerts_trend_24h`. Not representable as a normal OpenAPI response
+        body; documented here for discoverability only.
+      security: [{ BearerAuth: [] }, { ApiKeyAuth: [] }]
+      parameters:
+        - name: interval
+          in: query
+          schema: { type: integer, default: 5, minimum: 2, maximum: 60 }
+          description: Seconds between snapshots
+      responses:
+        '200':
+          description: SSE stream
+          content:
+            text/event-stream:
+              schema: { type: string }
