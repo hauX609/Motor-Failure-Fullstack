@@ -1,7 +1,11 @@
 const isProd = import.meta.env.PROD;
 const appEnv = String(import.meta.env.VITE_APP_ENV || (isProd ? "production" : "development")).trim().toLowerCase();
 const isProductionLike = isProd || appEnv === "production";
-const apiBase = (import.meta.env.VITE_API_BASE_URL || "http://localhost:5001").trim();
+// Keep the raw value around (pre-default) so validateFrontendConfig can tell
+// "the operator actually set this" apart from "nothing was set and the dev
+// default silently took over" -- those must not look the same in production.
+const rawApiBase = String(import.meta.env.VITE_API_BASE_URL || "").trim();
+const apiBase = rawApiBase || "http://localhost:5001";
 const rawUseMock = import.meta.env.VITE_USE_MOCK_DATA === "true";
 const allowMockInProd = import.meta.env.VITE_ALLOW_MOCK_IN_PROD === "true";
 const enableMock = rawUseMock && (!isProductionLike || allowMockInProd);
@@ -28,7 +32,7 @@ export const RUNTIME = {
 export function validateFrontendConfig(): void {
   if (!isProductionLike) return;
 
-  if (!apiBase) {
+  if (!rawApiBase) {
     throw new Error("VITE_API_BASE_URL is required in production.");
   }
 

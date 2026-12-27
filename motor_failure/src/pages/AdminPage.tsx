@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { useAuth } from "@/context/AuthContext";
 import GlassCard from "@/components/GlassCard";
 import apiClient from "@/lib/api-client";
+import { getApiErrorMessage } from "@/lib/api-error";
 
 const AdminPage: React.FC = () => {
   const { user } = useAuth();
@@ -80,11 +81,8 @@ const AdminPage: React.FC = () => {
       setPassword("");
       setRole("operator");
       toast.success("User created successfully!");
-    } catch (err: any) {
-      const msg =
-        err.response?.data?.error ||
-        err.response?.data?.detail ||
-        "Failed to create user";
+    } catch (err) {
+      const msg = getApiErrorMessage(err, "Failed to create user");
       setError(msg);
       toast.error(msg);
     } finally {

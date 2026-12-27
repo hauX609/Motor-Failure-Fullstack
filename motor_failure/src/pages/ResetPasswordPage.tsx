@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Cpu, ArrowRight, AlertCircle, CheckCircle, Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
 import InteractiveBackground from "@/components/InteractiveBackground";
 import apiClient from "@/lib/api-client";
+import { getApiErrorMessage } from "@/lib/api-error";
 
 const ResetPasswordPage: React.FC = () => {
   const [searchParams] = useSearchParams();
@@ -62,11 +63,8 @@ const ResetPasswordPage: React.FC = () => {
       setSuccess(true);
       toast.success("Password reset successfully!");
       setTimeout(() => navigate("/login"), 3000);
-    } catch (err: any) {
-      const msg =
-        err.response?.data?.error ||
-        err.response?.data?.detail ||
-        "Failed to reset password";
+    } catch (err) {
+      const msg = getApiErrorMessage(err, "Failed to reset password");
       setError(msg);
       toast.error(msg);
     } finally {
@@ -196,12 +194,12 @@ const ResetPasswordPage: React.FC = () => {
           </motion.button>
 
           <div className="text-center">
-            <a
-              href="/login"
+            <Link
+              to="/login"
               className="text-xs text-muted-foreground hover:text-foreground transition-colors"
             >
               Back to Login
-            </a>
+            </Link>
           </div>
         </form>
       </motion.div>

@@ -1,10 +1,11 @@
 import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Cpu, ArrowRight, AlertCircle, CheckCircle } from "lucide-react";
 import { toast } from "sonner";
 import InteractiveBackground from "@/components/InteractiveBackground";
 import apiClient from "@/lib/api-client";
+import { getApiErrorMessage } from "@/lib/api-error";
 
 const ForgotPasswordPage: React.FC = () => {
   const [email, setEmail] = useState("");
@@ -25,12 +26,8 @@ const ForgotPasswordPage: React.FC = () => {
       setSubmitted(true);
       toast.success("Check your email for password reset link");
       setTimeout(() => navigate("/login"), 3000);
-    } catch (err: any) {
-      const msg =
-        err.response?.data?.error ||
-        err.response?.data?.detail ||
-        "Failed to send reset email";
-      setError(msg);
+    } catch (err) {
+      setError(getApiErrorMessage(err, "Failed to send reset email"));
     } finally {
       setLoading(false);
     }
@@ -125,12 +122,12 @@ const ForgotPasswordPage: React.FC = () => {
               </motion.button>
 
               <div className="text-center">
-                <a
-                  href="/login"
+                <Link
+                  to="/login"
                   className="text-xs text-muted-foreground hover:text-foreground transition-colors"
                 >
                   Back to Login
-                </a>
+                </Link>
               </div>
             </form>
           </>

@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import apiClient, { isMockActive } from "@/lib/api-client";
+import { logger } from "@/lib/logger";
 import type { User } from "@/types/dto";
 
 interface AuthState {
@@ -25,8 +26,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [token, setToken] = useState<string | null>(localStorage.getItem("auth_token"));
   const [loading, setLoading] = useState(true);
 
-  const normalizeUser = (payload: any): User | null => {
-    const raw = payload?.user ?? payload;
+  const normalizeUser = (payload: unknown): User | null => {
+    const payloadObj = (payload ?? {}) as Record<string, unknown>;
+    const raw = (payloadObj.user ?? payloadObj) as Record<string, unknown>;
     if (!raw) return null;
 
     const email = raw.email ?? "";
@@ -35,9 +37,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return {
       id: String(raw.id ?? raw.user_id ?? email),
       email: String(email),
-      name: raw.name ?? raw.username,
-      role: raw.role,
-    } as User;
+      name: (raw.name ?? raw.username) as string | undefined,
+      role: raw.role as string | undefined,
+    };
   };
 
   const checkSession = useCallback(async () => {
@@ -91,7 +93,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = async () => {
-    try { await apiClient.post("/auth/logout"); } catch {}
+    try {
+      await apiClient.post("/auth/logout");
+    } catch (err) {
+      // Revoking the server-side session failed (e.g. it already expired) --
+      // still clear local state below so the user is logged out client-side.
+      logger.warn("Server-side logout failed; clearing local session anyway", { error: String(err) });
+    }
     localStorage.removeItem("auth_token");
     setToken(null);
     setUser(null);

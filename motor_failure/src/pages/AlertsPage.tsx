@@ -4,37 +4,10 @@ import apiClient from "@/lib/api-client";
 import GlassCard from "@/components/GlassCard";
 import StatusBadge from "@/components/StatusBadge";
 import DataState from "@/components/DataState";
-import type { Alert } from "@/types/dto";
 import { Check, CheckCheck, Filter } from "lucide-react";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
-
-const normalizeSeverity = (severity: unknown): Alert["severity"] => {
-  const s = String(severity || "").toLowerCase();
-  if (s === "critical") return "critical";
-  if (s === "warning" || s === "degrading") return "warning";
-  return "info";
-};
-
-const normalizeAlertsPayload = (payload: any): Alert[] => {
-  const raw = Array.isArray(payload) ? payload : Array.isArray(payload?.alerts) ? payload.alerts : [];
-
-  return raw
-    .map((a: any) => {
-      const id = String(a?.id ?? a?.alert_id ?? "").trim();
-      if (!id) return null;
-      return {
-        id,
-        motor_id: String(a?.motor_id ?? ""),
-        motor_name: a?.motor_name,
-        severity: normalizeSeverity(a?.severity),
-        message: String(a?.message ?? ""),
-        acknowledged: Boolean(a?.acknowledged),
-        created_at: String(a?.created_at ?? a?.timestamp ?? new Date().toISOString()),
-      } as Alert;
-    })
-    .filter(Boolean) as Alert[];
-};
+import { normalizeAlertsPayload } from "@/lib/normalize";
 
 const AlertsPage: React.FC = () => {
   const qc = useQueryClient();
@@ -74,7 +47,11 @@ const AlertsPage: React.FC = () => {
 
   const toggleSelect = (id: string) => {
     const next = new Set(selected);
-    next.has(id) ? next.delete(id) : next.add(id);
+    if (next.has(id)) {
+      next.delete(id);
+    } else {
+      next.add(id);
+    }
     setSelected(next);
   };
 

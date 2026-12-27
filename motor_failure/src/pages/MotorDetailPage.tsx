@@ -16,15 +16,17 @@ import { toast } from "sonner";
 const SENSORS = ["s11", "s12", "s13", "s14", "s15"];
 const RUL_SECONDS_PER_CYCLE = Number(import.meta.env.VITE_RUL_SECONDS_PER_CYCLE || 5);
 
-const normalizeReadingsPayload = (payload: any): MotorReading[] => {
+const normalizeReadingsPayload = (payload: unknown): MotorReading[] => {
   if (Array.isArray(payload)) return payload;
-  if (Array.isArray(payload?.readings)) return payload.readings;
+  const readings = (payload as Record<string, unknown>)?.readings;
+  if (Array.isArray(readings)) return readings;
   return [];
 };
 
-const normalizeSensorTrendPayload = (payload: any): SensorTrendPoint[] => {
+const normalizeSensorTrendPayload = (payload: unknown): SensorTrendPoint[] => {
   if (Array.isArray(payload)) return payload;
-  if (Array.isArray(payload?.points)) return payload.points;
+  const points = (payload as Record<string, unknown>)?.points;
+  if (Array.isArray(points)) return points;
   return [];
 };
 
@@ -35,25 +37,26 @@ const mapStatusToRisk = (status: unknown): PredictionResult["risk_level"] => {
   return "low";
 };
 
-const normalizePredictionPayload = (payload: any): PredictionResult => {
-  const probs = Array.isArray(payload?.probabilities) ? payload.probabilities : [];
+const normalizePredictionPayload = (payload: unknown): PredictionResult => {
+  const data = (payload ?? {}) as Record<string, unknown>;
+  const probs = Array.isArray(data.probabilities) ? data.probabilities : [];
   const numericProbs = probs.map((p: unknown) => Number(p)).filter((p: number) => Number.isFinite(p));
   const maxProb = numericProbs.length ? Math.max(...numericProbs) : 0;
 
-  const prediction = String(payload?.prediction ?? payload?.predicted_status ?? "Unknown");
-  const riskLevel = payload?.risk_level ?? mapStatusToRisk(prediction);
+  const prediction = String(data.prediction ?? data.predicted_status ?? "Unknown");
+  const riskLevel = (data.risk_level as PredictionResult["risk_level"]) ?? mapStatusToRisk(prediction);
 
   return {
-    motor_id: String(payload?.motor_id || ""),
+    motor_id: String(data.motor_id || ""),
     prediction,
-    confidence: Number.isFinite(Number(payload?.confidence)) ? Number(payload.confidence) : maxProb,
+    confidence: Number.isFinite(Number(data.confidence)) ? Number(data.confidence) : maxProb,
     risk_level: riskLevel,
     details: {
-      predicted_rul: payload?.predicted_rul,
+      predicted_rul: data.predicted_rul,
       probabilities: numericProbs,
-      timestamp: payload?.timestamp,
+      timestamp: data.timestamp,
     },
-  } as PredictionResult;
+  };
 };
 
 const riskGlow: Record<string, string> = {
@@ -140,12 +143,12 @@ const MotorDetailPage: React.FC = () => {
                 <p className="text-xs text-muted-foreground">Confidence</p>
                 <p className="font-semibold">{(Math.max(0, Math.min(1, Number(predictMut.data.confidence) || 0)) * 100).toFixed(1)}%</p>
               </div>
-              {Number.isFinite(Number((predictMut.data.details as any)?.predicted_rul)) && (
+              {Number.isFinite(Number(predictMut.data.details?.predicted_rul)) && (
                 <div>
                   <p className="text-xs text-muted-foreground">Predicted RUL</p>
-                  <p className="font-semibold">{Number((predictMut.data.details as any)?.predicted_rul).toFixed(0)} cycles</p>
+                  <p className="font-semibold">{Number(predictMut.data.details?.predicted_rul).toFixed(0)} cycles</p>
                   <p className="text-xs text-muted-foreground">
-                    ~{(Number((predictMut.data.details as any)?.predicted_rul) * RUL_SECONDS_PER_CYCLE / 60).toFixed(1)} min
+                    ~{(Number(predictMut.data.details?.predicted_rul) * RUL_SECONDS_PER_CYCLE / 60).toFixed(1)} min
                   </p>
                 </div>
               )}

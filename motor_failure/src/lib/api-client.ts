@@ -20,6 +20,7 @@ function isMockActive(): boolean {
 const apiClient = axios.create({
   baseURL: API_BASE,
   headers: { "Content-Type": "application/json" },
+  timeout: 20000,
 });
 
 apiClient.interceptors.request.use((config) => {

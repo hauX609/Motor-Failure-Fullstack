@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { fetchEventSource } from "@microsoft/fetch-event-source";
 import { API_BASE, isMockActive } from "@/lib/api-client";
 import { generateLivePayload } from "@/lib/mock-data";
+import { logger } from "@/lib/logger";
 import type { LivePayload } from "@/types/dto";
 
 export function useLiveStream() {
@@ -22,7 +23,9 @@ export function useLiveStream() {
           const overview = await res.json();
           setData((prev) => ({ ...prev, fleet_overview: overview }));
         }
-      } catch {}
+      } catch (err) {
+        logger.warn("Live stream polling fallback failed", { error: String(err) });
+      }
     }, 30000);
   }, []);
 
@@ -59,7 +62,9 @@ export function useLiveStream() {
           const payload: LivePayload = JSON.parse(ev.data);
           setData(payload);
           stopPolling();
-        } catch {}
+        } catch (err) {
+          logger.warn("Failed to parse live stream event", { error: String(err) });
+        }
       },
       onerror() {
         startPolling();

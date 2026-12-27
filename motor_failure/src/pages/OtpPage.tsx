@@ -5,10 +5,11 @@ import { motion } from "framer-motion";
 import { ShieldCheck, RefreshCw, AlertCircle } from "lucide-react";
 import { toast } from "sonner";
 import InteractiveBackground from "@/components/InteractiveBackground";
+import { getApiErrorMessage, getApiErrorField, getApiErrorStatus } from "@/lib/api-error";
 
 const OtpPage: React.FC = () => {
   const location = useLocation();
-  const email = (location.state as any)?.email;
+  const email = (location.state as { email?: string } | null)?.email;
   const [otp, setOtp] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -36,11 +37,10 @@ const OtpPage: React.FC = () => {
       await verifyOtp(email, normalizedOtp);
       toast.success("Authenticated successfully");
       navigate("/", { replace: true });
-    } catch (err: any) {
-      const lockUntil = err.response?.data?.locked_until || null;
+    } catch (err) {
+      const lockUntil = getApiErrorField(err, "locked_until") || null;
       if (lockUntil) setLockedUntil(lockUntil);
-      const msg = err.response?.data?.error || err.response?.data?.detail || err.response?.data?.message || "Invalid OTP";
-      setError(msg);
+      setError(getApiErrorMessage(err, "Invalid OTP"));
     } finally {
       setLoading(false);
     }
@@ -54,12 +54,12 @@ const OtpPage: React.FC = () => {
       setLockedUntil(null);
       setError("");
       toast.success("OTP resent to your email");
-    } catch (err: any) {
-      const msg = err.response?.data?.error || err.response?.data?.detail || "Failed to resend OTP";
-      if (err.response?.status === 429) {
-        const remaining = Number(err.response?.data?.cooldown_remaining_seconds);
-        const requestsLastHour = Number(err.response?.data?.requests_last_hour);
-        const maxPerHour = Number(err.response?.data?.max_per_hour);
+    } catch (err) {
+      const msg = getApiErrorMessage(err, "Failed to resend OTP");
+      if (getApiErrorStatus(err) === 429) {
+        const remaining = Number(getApiErrorField(err, "cooldown_remaining_seconds"));
+        const requestsLastHour = Number(getApiErrorField(err, "requests_last_hour"));
+        const maxPerHour = Number(getApiErrorField(err, "max_per_hour"));
 
         if (Number.isFinite(remaining) && remaining > 0) {
           const waitSeconds = Math.ceil(remaining);

@@ -5,41 +5,13 @@ import apiClient from "@/lib/api-client";
 import GlassCard from "@/components/GlassCard";
 import StatusBadge from "@/components/StatusBadge";
 import DataState from "@/components/DataState";
-import type { Motor } from "@/types/dto";
 import { Plus, X, Search, RotateCcw, Trash2 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { toast } from "sonner";
+import { normalizeMotorsPayload } from "@/lib/normalize";
 
 const STATUS_FILTERS = ["all", "healthy", "warning", "critical", "inactive"] as const;
 type StatusFilter = (typeof STATUS_FILTERS)[number];
-
-const normalizeMotorStatus = (status: unknown): Motor["status"] => {
-  const s = String(status || "").toLowerCase();
-  if (s === "optimal" || s === "healthy") return "healthy";
-  if (s === "degrading" || s === "warning") return "warning";
-  if (s === "critical") return "critical";
-  if (s === "inactive") return "inactive";
-  return "healthy";
-};
-
-const normalizeMotorsPayload = (payload: any): Motor[] => {
-  const raw = Array.isArray(payload) ? payload : Array.isArray(payload?.motors) ? payload.motors : [];
-
-  return raw
-    .map((m: any) => {
-      const id = String(m?.id ?? m?.motor_id ?? "").trim();
-      if (!id) return null;
-      const isInactive = Number(m?.active) === 0 || String(m?.status || "").toLowerCase() === "inactive";
-      return {
-        id,
-        name: String(m?.name ?? m?.motor_name ?? id),
-        status: isInactive ? "inactive" : normalizeMotorStatus(m?.status ?? m?.latest_status),
-        location: m?.location,
-        model: m?.model ?? m?.motor_type,
-      } as Motor;
-    })
-    .filter(Boolean) as Motor[];
-};
 
 const MotorsPage: React.FC = () => {
   const qc = useQueryClient();

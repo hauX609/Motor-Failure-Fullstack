@@ -16,9 +16,11 @@ import {
 
 const delay = () => new Promise((r) => setTimeout(r, 500 + Math.random() * 300));
 
+type MockRequestBody = Record<string, unknown> | undefined;
+
 type MockRoute = {
   match: (method: string, url: string) => boolean;
-  handle: (url: string, body?: any) => any;
+  handle: (url: string, body?: MockRequestBody) => unknown;
 };
 
 const routes: MockRoute[] = [
@@ -39,7 +41,7 @@ const routes: MockRoute[] = [
   { match: (m, u) => m === "get" && /\/motors\/[^/]+\/readings/.test(u), handle: (u) => { const id = u.match(/\/motors\/([^/]+)/)?.[1] || "mot-001"; return generateReadings(id); } },
   { match: (m, u) => m === "get" && /\/motors\/[^/]+/.test(u) && !u.includes("/readings"), handle: (u) => { const id = u.match(/\/motors\/([^/]+)/)?.[1]; return mockMotors.find((m) => m.id === id) || mockMotors[0]; } },
   { match: (m, u) => m === "get" && u.endsWith("/motors"), handle: () => mockMotors },
-  { match: (m, u) => m === "post" && u.endsWith("/motors"), handle: (_u, body) => ({ id: `mot-new-${Date.now()}`, name: body?.name || "New Motor", status: "healthy", ...body }) },
+  { match: (m, u) => m === "post" && u.endsWith("/motors"), handle: (_u, body) => ({ id: `mot-new-${Date.now()}`, name: (body?.name as string) || "New Motor", status: "healthy", ...body }) },
   { match: (m, u) => m === "delete" && u.includes("/motors/"), handle: () => ({ message: "Motor deactivated" }) },
   { match: (m, u) => m === "post" && u.includes("/reactivate"), handle: () => ({ message: "Motor reactivated" }) },
 
@@ -52,7 +54,7 @@ const routes: MockRoute[] = [
   { match: (m, u) => m === "get" && u.includes("/predict/"), handle: (u) => ({ ...mockPrediction, motor_id: u.match(/\/predict\/([^?]+)/)?.[1] || mockPrediction.motor_id }) },
 ];
 
-export async function mockRequest(method: string, url: string, body?: any): Promise<any> {
+export async function mockRequest(method: string, url: string, body?: MockRequestBody): Promise<{ data: unknown; status: number }> {
   await delay();
   const m = method.toLowerCase();
   for (const route of routes) {

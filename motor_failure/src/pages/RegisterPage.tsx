@@ -1,10 +1,11 @@
 import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Cpu, ArrowRight, AlertCircle, Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
 import InteractiveBackground from "@/components/InteractiveBackground";
 import apiClient from "@/lib/api-client";
+import { getApiErrorMessage } from "@/lib/api-error";
 
 const RegisterPage: React.FC = () => {
   const [username, setUsername] = useState("");
@@ -43,12 +44,8 @@ const RegisterPage: React.FC = () => {
       });
       toast.success("Account created successfully! Redirecting to login...");
       setTimeout(() => navigate("/login"), 2000);
-    } catch (err: any) {
-      const msg =
-        err.response?.data?.error ||
-        err.response?.data?.detail ||
-        err.response?.data?.message ||
-        "Registration failed";
+    } catch (err) {
+      const msg = getApiErrorMessage(err, "Registration failed");
       setError(msg);
       toast.error(msg);
     } finally {
@@ -174,12 +171,12 @@ const RegisterPage: React.FC = () => {
           </motion.button>
 
           <div className="text-center">
-            <a
-              href="/login"
+            <Link
+              to="/login"
               className="text-xs text-muted-foreground hover:text-foreground transition-colors"
             >
               Already have an account? Sign In
-            </a>
+            </Link>
           </div>
         </form>
       </motion.div>

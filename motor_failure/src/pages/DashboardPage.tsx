@@ -10,11 +10,19 @@ import AnimatedCounter from "@/components/AnimatedCounter";
 import StatusBadge from "@/components/StatusBadge";
 import DataState from "@/components/DataState";
 import { useLiveStream } from "@/hooks/useLiveStream";
-import type { FleetOverview, StatusDistribution, AlertTrend, Alert } from "@/types/dto";
+import type { FleetOverview } from "@/types/dto";
 import { Activity, Cpu, AlertTriangle, Shield, Bell } from "lucide-react";
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, CartesianGrid } from "recharts";
 import { useTheme } from "@/context/ThemeContext";
 import { toast } from "sonner";
+import { RUNTIME } from "@/lib/runtime";
+import {
+  normalizeStatusDistribution,
+  normalizeAlertsTrend,
+  fillAlertsTrend,
+  normalizeAlertsPayload,
+  normalizeFleetOverview,
+} from "@/lib/normalize";
 
 const PIE_GRADIENT_FILLS = [
   "url(#gradHealthy)",
@@ -40,140 +48,6 @@ const itemVariants = {
   },
 };
 
-function normalizeStatusDistribution(value: unknown): StatusDistribution[] {
-  if (Array.isArray(value)) {
-    return value.map((entry: any) => ({
-      status: String(entry?.status ?? "Unknown"),
-      count: Number(entry?.count ?? 0),
-    }));
-  }
-
-  const distribution = value && typeof value === "object" ? (value as Record<string, unknown>).distribution : undefined;
-  if (Array.isArray(distribution)) {
-    return distribution.map((entry: any) => ({
-      status: String(entry?.status ?? "Unknown"),
-      count: Number(entry?.count ?? 0),
-    }));
-  }
-
-  const source = value && typeof value === "object" ? (distribution && typeof distribution === "object" ? distribution : value) : null;
-  if (source && typeof source === "object") {
-    return Object.entries(source as Record<string, unknown>).map(([status, count]) => {
-      const key = String(status).toLowerCase();
-      const normalizedStatus =
-        key === "optimal" ? "healthy" :
-        key === "degrading" ? "warning" :
-        key;
-
-      return {
-        status: normalizedStatus,
-        count: Number(count ?? 0),
-      };
-    });
-  }
-
-  return [];
-}
-
-function normalizeAlertsTrend(value: unknown): AlertTrend[] {
-  const raw = Array.isArray(value)
-    ? value
-    : value && typeof value === "object" && Array.isArray((value as Record<string, unknown>).trend)
-      ? ((value as Record<string, unknown>).trend as unknown[])
-      : [];
-
-  if (!raw.length) {
-    const today = new Date();
-    return Array.from({ length: 7 }).map((_, idx) => {
-      const d = new Date(today);
-      d.setDate(today.getDate() - (6 - idx));
-      const date = d.toISOString().slice(0, 10);
-      return { date, count: 0 };
-    });
-  }
-
-  // Backend returns rows like { day, severity, count }.
-  const grouped = new Map<string, number>();
-  for (const row of raw as any[]) {
-    const date = String(row?.date ?? row?.day ?? "");
-    if (!date) continue;
-    const prev = grouped.get(date) ?? 0;
-    grouped.set(date, prev + Number(row?.count ?? 0));
-  }
-
-  return Array.from(grouped.entries())
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([date, count]) => ({ date, count }));
-}
-
-function fillAlertsTrend(points: AlertTrend[]): AlertTrend[] {
-  if (points.length >= 7) return points;
-
-  const byDate = new Map(points.map((item) => [item.date, item.count]));
-  const today = new Date();
-  return Array.from({ length: 7 }).map((_, idx) => {
-    const d = new Date(today);
-    d.setDate(today.getDate() - (6 - idx));
-    const date = d.toISOString().slice(0, 10);
-    return { date, count: Number(byDate.get(date) ?? 0) };
-  });
-}
-
-function normalizeAlerts(value: unknown): Alert[] {
-  const raw = Array.isArray(value)
-    ? value
-    : value && typeof value === "object" && Array.isArray((value as Record<string, unknown>).alerts)
-      ? ((value as Record<string, unknown>).alerts as unknown[])
-      : [];
-
-  const normalizeSeverity = (severity: unknown): Alert["severity"] => {
-    const s = String(severity ?? "").toLowerCase();
-    if (s === "critical") return "critical";
-    if (s === "warning" || s === "degrading") return "warning";
-    return "info";
-  };
-
-  return raw.map((a: any) => ({
-    id: String(a?.id ?? a?.alert_id ?? ""),
-    motor_id: String(a?.motor_id ?? ""),
-    motor_name: a?.motor_name,
-    severity: normalizeSeverity(a?.severity),
-    message: String(a?.message ?? ""),
-    acknowledged: Boolean(a?.acknowledged),
-    created_at: String(a?.created_at ?? a?.timestamp ?? new Date().toISOString()),
-  }));
-}
-
-function normalizeFleetOverview(value: unknown, statusDist: StatusDistribution[]): FleetOverview | undefined {
-  if (!value || typeof value !== "object") return undefined;
-
-  const data = value as Record<string, unknown>;
-  const statusMap = new Map(statusDist.map((s) => [String(s.status).toLowerCase(), Number(s.count || 0)]));
-  const statusTotal = Array.from(statusMap.values()).reduce((sum, n) => sum + Number(n || 0), 0);
-
-  const activeMotors = Number(data.active_motors ?? 0);
-  const warningMotors = Number(data.warning_motors ?? statusMap.get("warning") ?? statusMap.get("degrading") ?? 0);
-  const criticalMotors = Number(data.critical_motors ?? statusMap.get("critical") ?? 0);
-  const healthyFromData = data.healthy_motors;
-  const healthyFromStatus = statusMap.get("healthy") ?? statusMap.get("optimal");
-  const healthyMotors =
-    healthyFromData !== undefined && healthyFromData !== null
-      ? Number(healthyFromData)
-      : (healthyFromStatus !== undefined && (statusTotal > 0 || activeMotors === 0))
-        ? Number(healthyFromStatus)
-        : Math.max(0, activeMotors - warningMotors - criticalMotors);
-  const inactiveMotors = Number(statusMap.get("inactive") ?? 0);
-
-  return {
-    total_motors: Number(data.total_motors ?? activeMotors + inactiveMotors),
-    active_motors: activeMotors,
-    healthy_motors: healthyMotors,
-    warning_motors: warningMotors,
-    critical_motors: criticalMotors,
-    total_alerts: Number(data.total_alerts ?? data.open_alerts ?? 0),
-    unacknowledged_alerts: Number(data.unacknowledged_alerts ?? data.open_alerts ?? 0),
-  };
-}
 
 const DashboardPage: React.FC = () => {
   const { resolved } = useTheme();
@@ -213,7 +87,7 @@ const DashboardPage: React.FC = () => {
 
   const alertsQ = useQuery({
     queryKey: ["latest-alerts"],
-    queryFn: () => apiClient.get("/alerts?limit=20").then((r) => normalizeAlerts(r.data)),
+    queryFn: () => apiClient.get("/alerts?limit=20").then((r) => normalizeAlertsPayload(r.data)),
     refetchInterval: 30000,
   });
 
@@ -230,7 +104,7 @@ const DashboardPage: React.FC = () => {
             { status: "critical", count: Number(fleet.critical_motors || 0) },
           ].filter((x) => x.count > 0)
         : statusDistRaw;
-  const latestAlerts = normalizeAlerts(liveData?.recent_alerts ?? alertsQ.data);
+  const latestAlerts = normalizeAlertsPayload(liveData?.recent_alerts ?? alertsQ.data);
 
   const textColor = resolved === "dark" ? "rgba(255,255,255,0.35)" : "rgba(0,0,0,0.3)";
   const gridStroke = resolved === "dark" ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.06)";
@@ -433,13 +307,15 @@ const DashboardPage: React.FC = () => {
               >
                 Go To Motors
               </Link>
-              <button
-                onClick={() => seedDemo.mutate()}
-                disabled={seedDemo.isPending}
-                className="inline-flex items-center gap-2 rounded-lg bg-accent px-3 py-2 text-xs font-semibold text-foreground hover:opacity-90 disabled:opacity-60"
-              >
-                {seedDemo.isPending ? "Seeding..." : "Seed Demo Data"}
-              </button>
+              {!RUNTIME.isProductionLike && (
+                <button
+                  onClick={() => seedDemo.mutate()}
+                  disabled={seedDemo.isPending}
+                  className="inline-flex items-center gap-2 rounded-lg bg-accent px-3 py-2 text-xs font-semibold text-foreground hover:opacity-90 disabled:opacity-60"
+                >
+                  {seedDemo.isPending ? "Seeding..." : "Seed Demo Data"}
+                </button>
+              )}
             </div>
           )}
         </GlassCard>

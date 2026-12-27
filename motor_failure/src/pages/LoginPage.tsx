@@ -1,10 +1,11 @@
 import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import { motion } from "framer-motion";
 import { Cpu, ArrowRight, AlertCircle, Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
 import InteractiveBackground from "@/components/InteractiveBackground";
+import { getApiErrorMessage } from "@/lib/api-error";
 
 const LoginPage: React.FC = () => {
   const [identifier, setIdentifier] = useState("");
@@ -24,9 +25,8 @@ const LoginPage: React.FC = () => {
       const { email } = await login(identifier.trim(), password);
       toast.success("OTP sent to your email");
       navigate("/otp", { state: { email } });
-    } catch (err: any) {
-      const msg = err.response?.data?.error || err.response?.data?.detail || err.response?.data?.message || "Login failed";
-      setError(msg);
+    } catch (err) {
+      setError(getApiErrorMessage(err, "Login failed"));
     } finally {
       setLoading(false);
     }
@@ -101,18 +101,18 @@ const LoginPage: React.FC = () => {
           </motion.button>
 
           <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <a
-              href="/forgot-password"
+            <Link
+              to="/forgot-password"
               className="hover:text-foreground transition-colors"
             >
               Forgot Password?
-            </a>
-            <a
-              href="/register"
+            </Link>
+            <Link
+              to="/register"
               className="hover:text-foreground transition-colors"
             >
               Sign Up
-            </a>
+            </Link>
           </div>
         </form>
       </motion.div>
