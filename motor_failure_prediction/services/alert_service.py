@@ -209,8 +209,8 @@ class AlertService:
             
             logger.info(f"Alert {alert_id} acknowledged")
             return True
-        
-        except ValidationError:
+
+        except (ValidationError, NotFoundError):
             raise
         except DatabaseError:
             raise

@@ -32,6 +32,15 @@ class DatabaseManager:
             conn = sqlite3.connect(self.db_file, timeout=self.timeout)
             conn.execute("PRAGMA foreign_keys = ON")
             yield conn
+        except sqlite3.IntegrityError:
+            # Re-raised unchanged (not wrapped in DatabaseError) so callers
+            # can distinguish a constraint violation (e.g. duplicate ID,
+            # which should be a 409) from a generic database failure
+            # (500). Wrapping it here previously made that distinction
+            # impossible for every caller that tried to catch it.
+            if conn:
+                conn.rollback()
+            raise
         except sqlite3.DatabaseError as e:
             logger.error(f"Database error: {e}")
             if conn:
@@ -69,6 +78,8 @@ class DatabaseManager:
                 cursor.execute(query, params)
                 conn.commit()
                 return cursor.rowcount
+        except sqlite3.IntegrityError:
+            raise
         except DatabaseError:
             raise
         except Exception as e:
@@ -83,6 +94,8 @@ class DatabaseManager:
                 cursor.executemany(query, params_list)
                 conn.commit()
                 return len(params_list)
+        except sqlite3.IntegrityError:
+            raise
         except DatabaseError:
             raise
         except Exception as e:

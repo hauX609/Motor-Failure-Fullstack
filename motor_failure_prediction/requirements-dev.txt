@@ -1,0 +1,3 @@
+# Test/dev-only dependencies, on top of requirements.txt
+pytest
+openapi-spec-validator

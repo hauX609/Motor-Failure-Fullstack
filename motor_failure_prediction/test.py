@@ -8,10 +8,11 @@ from dotenv import load_dotenv
 load_dotenv()
 
 import requests
-API_KEY = (os.getenv("MOTOR_API_KEY") or "").strip()
 
 BASE_URL = os.getenv("BASE_URL", "http://127.0.0.1:5001").rstrip("/")
-API_KEY = os.getenv("MOTOR_API_KEY", "8da8847a3160d7e48e66efc235b65ba3ef9688b8325e09b172291fb68040008c")
+API_KEY = (os.getenv("MOTOR_API_KEY") or "").strip()
+if not API_KEY:
+    sys.exit("MOTOR_API_KEY is not set. Export it or put it in .env before running this script.")
 TEST_USER_EMAIL = os.getenv("TEST_USER_EMAIL", "smoke.test@example.com")
 TEST_USER_PASSWORD = os.getenv("TEST_USER_PASSWORD", "StrongPass123")
 TEST_USER_NAME = os.getenv("TEST_USER_NAME", "smoke_user")
