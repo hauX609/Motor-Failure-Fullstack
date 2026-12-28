@@ -6,6 +6,7 @@ A modular Flask application for predictive maintenance.
 import warnings
 import time
 import uuid
+import gc
 from flask import Flask, jsonify, g, request
 from flask_cors import CORS
 from werkzeug.exceptions import HTTPException
@@ -114,6 +115,19 @@ def register_request_hooks(app: Flask):
             )
 
         return response
+
+    @app.teardown_request
+    def release_tf_memory(exception=None):
+        # TF's GradientTape-based SHAP explainer (and repeated model.predict()
+        # calls) leave intermediate tensors referenced in cycles that the
+        # generational GC doesn't collect promptly on its own -- confirmed by
+        # running repeated /predict and /explain calls under a memory-capped
+        # container: RSS climbed request over request until it sat pinned at
+        # the cap instead of settling, which this fixes. Scoped to the
+        # TF-heavy routes only, since a GC pass on every request (including
+        # /health, /auth/*, etc.) is wasted CPU for no benefit there.
+        if request.path.startswith('/predict') or request.path.startswith('/explain'):
+            gc.collect()
 
 
 def validate_production_config():
