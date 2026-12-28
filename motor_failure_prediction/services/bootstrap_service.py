@@ -5,7 +5,8 @@ Ensures dashboards/alerts are not empty in production-like demo environments.
 
 import sqlite3
 import logging
-import math
+import os
+import joblib
 from datetime import datetime, timedelta
 from typing import Dict
 
@@ -32,66 +33,28 @@ SENSOR_COLUMNS = [
     's18', 's19', 's20', 's21'
 ]
 
-BASE_SENSOR_PROFILE = {
-    'setting1': 0.45,
-    'setting2': 0.60,
-    'setting3': 0.50,
-    's1': 0.20,
-    's2': 0.30,
-    's3': 0.40,
-    's4': 0.25,
-    's5': 0.10,
-    's6': 0.15,
-    's7': 0.35,
-    's8': 0.50,
-    's9': 0.60,
-    's10': 0.10,
-    's11': 0.20,
-    's12': 0.40,
-    's13': 0.55,
-    's14': 0.70,
-    's15': 0.30,
-    's16': 0.10,
-    's17': 0.40,
-    's18': 0.10,
-    's19': 0.10,
-    's20': 0.30,
-    's21': 0.30,
-}
-
-KEY_SENSOR_WEIGHTS = {
-    's4': 0.9,
-    's7': 0.7,
-    's11': 1.0,
-    's13': 0.6,
-    's14': 0.8,
-}
+# Real, model-validated 50-step sensor trajectories for each status, one per
+# key. Generated once via gradient-based counterfactual synthesis starting
+# from a genuine training sequence (shap_background.pkl) and nudging it
+# until ml_manager's own model confidently classifies it as the target
+# status -- see demo_reference_sequences.pkl's generation history. This
+# replaced an earlier hand-picked per-sensor profile (arbitrary flat 0-1
+# "shape" values with small additive drift) that, even after correcting its
+# unit scale, still produced an unrealistic combination of sensor values the
+# model had never seen -- real sensors are jointly correlated (operating
+# condition, temperature, pressure move together), and an arbitrary
+# per-sensor-independent guess doesn't land anywhere near the real data
+# manifold. Every status here was re-verified to round-trip through the
+# actual scaler + model and produce its intended classification.
+_REFERENCE_PATH = os.path.join(os.path.dirname(__file__), '..', 'demo_reference_sequences.pkl')
+_REFERENCE_SEQUENCES = joblib.load(_REFERENCE_PATH)
 
 
 def _build_demo_sensor_snapshot(status: str, step: int, total_steps: int) -> Dict[str, float]:
-    """Build a deterministic sensor snapshot for showcase data."""
-    progress = 0.0 if total_steps <= 1 else step / float(total_steps - 1)
-    status_scale = {
-        'Optimal': 0.0,
-        'Degrading': 0.22,
-        'Critical': 0.45,
-    }.get(status, 0.0)
-
-    snapshot: Dict[str, float] = {}
-    for idx, column in enumerate(SENSOR_COLUMNS):
-        base = BASE_SENSOR_PROFILE[column]
-        wave = math.sin((step + idx) * 0.32) * 0.01
-        drift_scale = KEY_SENSOR_WEIGHTS.get(column, 0.15)
-
-        if column.startswith('s'):
-            drift = progress * status_scale * drift_scale
-        else:
-            drift = progress * status_scale * 0.04
-
-        value = max(0.0, min(1.0, base + drift + wave))
-        snapshot[column] = round(value, 6)
-
-    return snapshot
+    """Look up a real, model-validated sensor snapshot for showcase data."""
+    sequence = _REFERENCE_SEQUENCES.get(status, _REFERENCE_SEQUENCES['Optimal'])
+    row = sequence[min(step, len(sequence) - 1)]
+    return {column: round(float(value), 6) for column, value in zip(SENSOR_COLUMNS, row)}
 
 
 def _ensure_demo_users(cursor) -> int:

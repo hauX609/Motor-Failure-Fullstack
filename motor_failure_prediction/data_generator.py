@@ -1,8 +1,8 @@
 import sqlite3
 import random
 import time
-import math
 import os
+import joblib
 from datetime import datetime
 import sys
 import logging
@@ -40,7 +40,7 @@ class MotorState:
 
 class MotorSimulator:
     """Manages the cyclical state and data generation for a single motor."""
-    
+
     # Define sensor parameter order to ensure consistency
     SENSOR_PARAMS = [
         'setting1', 'setting2', 'setting3',
@@ -48,20 +48,75 @@ class MotorSimulator:
         's10', 's11', 's12', 's13', 's14', 's15', 's16', 's17',
         's18', 's19', 's20', 's21'
     ]
-    
-    def __init__(self, motor_id: str, initial_status: Optional[str] = None):
+
+    # Real, model-validated 50-step sensor trajectories for each status,
+    # generated once via gradient-based counterfactual synthesis starting
+    # from a genuine training sequence and nudging it until the actual
+    # trained model confidently classifies it as the target status (see
+    # demo_reference_sequences.pkl / bootstrap_service.py for the full
+    # rationale). generate_reading() cycles through the row matching the
+    # motor's current MotorState with small proportional jitter -- an
+    # earlier version built readings from arbitrary flat per-sensor base
+    # values in a normalized [0, 1] space, which (even after correcting
+    # unit scale) was an unrealistic combination the model had never seen,
+    # and collapsed every prediction to Critical/100% confidence regardless
+    # of the motor's actual simulated health.
+    _REFERENCE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'demo_reference_sequences.pkl')
+    REFERENCE_SEQUENCES = joblib.load(_REFERENCE_PATH)
+
+    # Small jitter per sensor, proportional to its real value range, applied
+    # on top of the reference row so readings aren't bit-for-bit identical
+    # every time the simulator cycles back to the same reference index.
+    SENSOR_RANGES = {
+        'setting1': (-0.0087, 42.0080), 'setting2': (-0.0006, 0.8420),
+        'setting3': (60.0000, 100.0000),
+        's1': (445.0000, 518.6700), 's2': (535.4800, 645.1100),
+        's3': (1242.6700, 1616.9100), 's4': (1023.7700, 1441.4900),
+        's5': (3.9100, 14.6200), 's6': (5.6700, 21.6100),
+        's7': (136.1700, 570.8100), 's8': (1914.7200, 2388.6400),
+        's9': (7984.5100, 9244.5900), 's10': (0.9300, 1.3200),
+        's11': (36.0400, 48.5300), 's12': (128.3100, 537.4900),
+        's13': (2027.5700, 2390.4900), 's14': (7845.7800, 8293.7200),
+        's15': (8.1563, 11.0669), 's16': (0.0200, 0.0300),
+        's17': (302.0000, 400.0000), 's18': (1915.0000, 2388.0000),
+        's19': (84.9300, 100.0000), 's20': (10.1600, 39.8900),
+        's21': (6.0105, 23.9505),
+    }
+
+    def __init__(self, motor_id: str, initial_status: Optional[str] = None,
+                 last_reading: Optional[List[float]] = None):
         self.motor_id = motor_id
         self.state = self._normalize_status(initial_status)
         self.health = self._initial_health_for_state(self.state)
-        self.time_step = 0
+        self.time_step = self._resume_time_step(self.state, last_reading)
         self.time_in_critical = 0
         self.repair_count = 0
         self.last_state_change = datetime.now()
-        
-        # Initialize base readings
-        self.base_readings = self._get_initial_state()
-        
+
         logger.info(f"Initialized simulator for motor {motor_id} with state={self.state} health={self.health:.1f}")
+
+    @classmethod
+    def _resume_time_step(cls, state: str, last_reading: Optional[List[float]]) -> int:
+        """Find the reference-sequence index closest to an existing last
+        reading, so a newly (re)started simulator continues the cycle where
+        the DB's existing history left off instead of always restarting at
+        index 0. Without this, a motor seeded with baseline/demo history
+        (which fills the full reference cycle) followed by a freshly
+        restarted simulator jumping back to index 0 created a visible
+        discontinuity in the sliding window used for predictions."""
+        if not last_reading:
+            return 0
+        reference_rows = cls.REFERENCE_SEQUENCES.get(state, cls.REFERENCE_SEQUENCES['Optimal'])
+        ranges = [cls.SENSOR_RANGES[p] for p in cls.SENSOR_PARAMS]
+        best_idx, best_dist = 0, float('inf')
+        for idx, ref_row in enumerate(reference_rows):
+            dist = sum(
+                ((a - b) / (hi - lo)) ** 2
+                for a, b, (lo, hi) in zip(last_reading, ref_row, ranges)
+            )
+            if dist < best_dist:
+                best_idx, best_dist = idx, dist
+        return (best_idx + 1) % len(reference_rows)
 
     @staticmethod
     def _normalize_status(status: Optional[str]) -> str:
@@ -79,17 +134,6 @@ class MotorSimulator:
         if state == MotorState.DEGRADING:
             return random.uniform(42.0, 62.0)
         return random.uniform(82.0, 98.0)
-
-    def _get_initial_state(self) -> Dict[str, float]:
-        """Returns a baseline healthy reading with proper parameter names."""
-        return {
-            'setting1': 0.45, 'setting2': 0.6, 'setting3': 0.5,
-            's1': 0.2, 's2': 0.3, 's3': 0.4, 's4': 0.25, 's5': 0.1,
-            's6': 0.15, 's7': 0.35, 's8': 0.5, 's9': 0.6, 's10': 0.1,
-            's11': 0.2, 's12': 0.4, 's13': 0.55, 's14': 0.7, 's15': 0.3,
-            's16': 0.1, 's17': 0.4, 's18': 0.1, 's19': 0.1, 's20': 0.3,
-            's21': 0.3
-        }
 
     def _update_state(self) -> bool:
         """Update the state based on current health. Returns True if state changed."""
@@ -167,40 +211,22 @@ class MotorSimulator:
 
     def generate_reading(self) -> List[float]:
         """Generate a new sensor reading based on the current health and state."""
-        # Create a fresh copy of base readings
-        reading = self.base_readings.copy()
-        health_factor = (100 - self.health) / 100.0
+        reference_rows = self.REFERENCE_SEQUENCES.get(self.state, self.REFERENCE_SEQUENCES['Optimal'])
+        row = reference_rows[self.time_step % len(reference_rows)]
 
-        # Determine noise and drift based on state
-        if self.state == MotorState.HEALTHY:
-            noise_level = 0.005
-            drift_factor = 0.05
-        elif self.state == MotorState.DEGRADING:
-            noise_level = 0.02
-            drift_factor = 0.2
-        else:  # CRITICAL
-            noise_level = 0.05
-            drift_factor = 0.4
+        # Small per-sensor jitter, proportional to that sensor's real value
+        # range, so repeated cycles through the 50-row reference aren't
+        # bit-for-bit identical. Kept small (≤0.5% of range) since the
+        # reference rows are already model-validated for this exact status --
+        # bigger jitter risks pushing the point back off the manifold the
+        # model actually recognizes.
+        reading = []
+        for param, value in zip(self.SENSOR_PARAMS, row):
+            lo, hi = self.SENSOR_RANGES[param]
+            jitter = random.uniform(-0.005, 0.005) * (hi - lo)
+            reading.append(float(value) + jitter)
 
-        # Apply cyclical patterns to key sensors
-        cycle_time = self.time_step * 0.1
-        reading['s4'] += health_factor * drift_factor + math.sin(cycle_time) * 0.01
-        reading['s11'] += health_factor * drift_factor + math.cos(cycle_time * 0.7) * 0.008
-        reading['s14'] += health_factor * drift_factor * 0.5 + math.sin(cycle_time * 1.3) * 0.005
-        
-        # Add temperature-like drift to some sensors
-        if self.state != MotorState.HEALTHY:
-            temp_drift = health_factor * 0.3
-            reading['s7'] += temp_drift
-            reading['s13'] += temp_drift * 0.8
-
-        # Apply noise and ensure values stay within bounds [0, 1]
-        for key in reading:
-            jitter = random.uniform(-noise_level, noise_level)
-            reading[key] = max(0.0, min(1.0, reading[key] + jitter))
-
-        # Return values in consistent order
-        return [reading[param] for param in self.SENSOR_PARAMS]
+        return reading
 
     def get_status_summary(self) -> Dict[str, any]:
         """Get a summary of the motor's current status."""
@@ -231,6 +257,22 @@ class DatabaseManager:
         except sqlite3.Error as e:
             logger.error(f"Error retrieving active motors: {e}")
             return []
+
+    def get_last_reading(self, motor_id: str, sensor_params: List[str]) -> Optional[List[float]]:
+        """Retrieve a motor's most recent sensor reading, if any."""
+        try:
+            with sqlite3.connect(self.db_file) as conn:
+                cursor = conn.cursor()
+                columns = ", ".join(sensor_params)
+                cursor.execute(
+                    f"SELECT {columns} FROM sensor_readings WHERE motor_id = ? ORDER BY timestamp DESC LIMIT 1",
+                    (motor_id,),
+                )
+                row = cursor.fetchone()
+                return list(row) if row else None
+        except sqlite3.Error as e:
+            logger.error(f"Error retrieving last reading for motor {motor_id}: {e}")
+            return None
 
     def add_reading(self, motor_id: str, reading: List[float]) -> None:
         """Add a reading to the pending batch."""
@@ -309,8 +351,15 @@ def main():
             logger.error("No motors found. Please run database_setup.py first.")
             return
 
-        # Initialize simulators
-        simulators = {motor_id: MotorSimulator(motor_id, status) for motor_id, status in motors}
+        # Initialize simulators, resuming each from wherever its existing
+        # reading history (e.g. baseline/demo seed data) left off
+        simulators = {
+            motor_id: MotorSimulator(
+                motor_id, status,
+                last_reading=db_manager.get_last_reading(motor_id, MotorSimulator.SENSOR_PARAMS),
+            )
+            for motor_id, status in motors
+        }
         
         logger.info(f"Starting motor simulation with {len(motor_ids)} motors")
         logger.info(f"Batch size: {BATCH_SIZE}, Sleep interval: {SLEEP_INTERVAL}s")
@@ -340,7 +389,10 @@ def main():
                 removed_motors = sim_motor_ids - current_motor_ids
 
                 for motor_id in sorted(added_motors):
-                    simulators[motor_id] = MotorSimulator(motor_id, current_motor_status.get(motor_id))
+                    simulators[motor_id] = MotorSimulator(
+                        motor_id, current_motor_status.get(motor_id),
+                        last_reading=db_manager.get_last_reading(motor_id, MotorSimulator.SENSOR_PARAMS),
+                    )
                     logger.info(f"➕ Added simulator for new motor: {motor_id}")
 
                 for motor_id in sorted(removed_motors):

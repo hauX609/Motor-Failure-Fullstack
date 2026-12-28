@@ -26,6 +26,11 @@ venv/
 !motor_failure_prediction/rul_scaler.pkl
 !motor_failure_prediction/feature_columns.pkl
 !motor_failure_prediction/shap_background.pkl
+# Real, model-validated Optimal/Degrading/Critical reference sequences used
+# by bootstrap_service.py and data_generator.py for demo data -- see their
+# own comments for why these exist (hand-crafted synthetic sensor values
+# broke predictions for every demo motor).
+!motor_failure_prediction/demo_reference_sequences.pkl
 
 # Data and generated assets
 motor_failure_prediction/DataSet/

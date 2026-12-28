@@ -92,13 +92,13 @@ docker compose up --build
 
 Frontend: `http://localhost:8080` · Backend: `http://localhost:5001`
 
-If present in the build context, the backend image bakes in the trained
-model files (`.keras`/`.pkl`) for a self-contained demo -- but those files
-are gitignored (see `.gitignore`), so a fresh `git clone` won't have them.
-Without them the app automatically falls back to its documented heuristic
-prediction path (the same one the test suite runs against) rather than
-failing; run `train_model.py` first (see below) to get real LSTM
-predictions instead. `.env`/`.env.*` are never baked into either image
+The backend image bakes in the trained model files (`.keras`/`.pkl`) for a
+self-contained demo -- these specific files are a deliberate exception to
+the general `*.pkl`/`*.keras` gitignore rule (see `.gitignore`), so a fresh
+`git clone` has them. If they're ever removed, the app automatically falls
+back to its documented heuristic prediction path (the same one the test
+suite runs against) rather than failing; run `train_model.py` first (see
+below) to regenerate them. `.env`/`.env.*` are never baked into either image
 (see `.dockerignore` in each service) — real secrets go in at runtime via
 `docker run --env-file` or compose's `environment:`. The frontend's
 `VITE_*` variables are build args, not runtime env vars, since Vite
