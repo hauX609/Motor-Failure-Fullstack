@@ -1,8 +1,0 @@
-{
-  "buildCommand": "cd motor_failure && npm install && npm run build",
-  "outputDirectory": "motor_failure/dist",
-  "installCommand": "echo 'handled in buildCommand'",
-  "rewrites": [
-    { "source": "/(.*)", "destination": "/index.html" }
-  ]
-}

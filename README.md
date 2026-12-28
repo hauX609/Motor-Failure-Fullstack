@@ -137,13 +137,16 @@ up first:
    first request after that takes a few seconds to wake it back up.
 
 ### 3. Frontend on Vercel
-1. New Project → import this GitHub repo. Vercel reads `vercel.json` from
-   the repo root, which builds `motor_failure/` and serves `motor_failure/dist`
-   with an SPA fallback (so client-side routes like `/dashboard` don't 404
-   on refresh) -- no manual Root Directory setting needed.
-2. Add these Environment Variables (Project Settings → Environment
-   Variables) before the first deploy, since Vite inlines `VITE_*` values
-   into the bundle at build time, not at runtime:
+1. New Project → import this GitHub repo. Vercel detects both apps in the
+   monorepo and offers to import each standalone -- click **Import single
+   project** on the `motor_failure` (Vite) one, **not** `motor_failure_prediction`
+   (Flask isn't a fit for Vercel's serverless model; that's what Render is
+   for). This sets the project's root directory to `motor_failure/`, where
+   Vercel auto-detects the Vite preset and reads `motor_failure/vercel.json`
+   for the SPA fallback rewrite (so client-side routes like `/dashboard`
+   don't 404 on refresh).
+2. Add these Environment Variables before the first deploy, since Vite
+   inlines `VITE_*` values into the bundle at build time, not at runtime:
    - `VITE_API_BASE_URL` = the Render URL from step 2
    - `VITE_APP_ENV` = `production`
    - `VITE_USE_MOCK_DATA` = `false`
