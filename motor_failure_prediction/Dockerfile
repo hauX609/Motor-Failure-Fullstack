@@ -22,5 +22,8 @@ USER appuser
 EXPOSE 5001
 
 ENTRYPOINT ["docker-entrypoint.sh"]
-CMD ["gunicorn", "--bind", "0.0.0.0:5001", "--workers", "3", "--threads", "2", \
-     "--timeout", "120", "--access-logfile", "-", "--error-logfile", "-", "app:app"]
+# Shell form (run via `sh -c`) so $PORT is expanded at container start, not
+# baked in at build time -- hosts like Render assign their own PORT and
+# require the process to bind to it; docker-compose (no PORT set) falls
+# back to 5001 unchanged.
+CMD ["sh", "-c", "exec gunicorn --bind 0.0.0.0:${PORT:-5001} --workers ${GUNICORN_WORKERS:-3} --threads ${GUNICORN_THREADS:-2} --timeout ${GUNICORN_TIMEOUT:-120} --access-logfile - --error-logfile - app:app"]
