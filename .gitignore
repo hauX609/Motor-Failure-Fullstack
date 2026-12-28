@@ -40,3 +40,6 @@ motor_failure_prediction/img/
 .DS_Store
 .vscode/
 .idea/
+
+# Personal interview-prep log -- kept locally only, not pushed
+ENGINEERING_DECISIONS.md
