@@ -17,6 +17,15 @@ venv/
 *.pkl
 *.keras
 *.h5
+# Exception: the actual production model bundle the backend serves (not a
+# retraining backup -- those stay ignored). Small (~2MB total) and needed
+# in the repo so a deployed host (Render, etc.) has real predictions
+# instead of the heuristic fallback.
+!motor_failure_prediction/motor_model_multi.keras
+!motor_failure_prediction/scaler.pkl
+!motor_failure_prediction/rul_scaler.pkl
+!motor_failure_prediction/feature_columns.pkl
+!motor_failure_prediction/shap_background.pkl
 
 # Data and generated assets
 motor_failure_prediction/DataSet/
