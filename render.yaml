@@ -54,8 +54,12 @@ services:
       # stays off -- so login would be broken, not silently insecure.
       - key: SMTP_HOST
         sync: false
+      # 587 times out on Render's free tier (outbound SMTP on the standard
+      # submission port is blocked) -- confirmed live. Brevo's docs list
+      # 2525 as the alternate port for exactly this case; switching to it
+      # fixed delivery with no code change needed.
       - key: SMTP_PORT
-        value: "587"
+        value: "2525"
       - key: SMTP_USER
         sync: false
       - key: SMTP_PASSWORD

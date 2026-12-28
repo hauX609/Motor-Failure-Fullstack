@@ -120,7 +120,11 @@ up first:
    emails/day free, no custom domain required).
 2. Verify a sender email address (Brevo walks you through this).
 3. Under SMTP & API settings, generate SMTP credentials. Keep the host,
-   port, login, and generated SMTP key for step 2 below.
+   login, and generated SMTP key for step 2 below -- **use port `2525`,
+   not the `587` Brevo shows by default**. Render's free tier blocks
+   outbound SMTP on 587 (confirmed: connections time out); 2525 is
+   Brevo's documented alternate port for hosts that block the standard
+   one, and needs no code change, just the different port number.
 
 ### 2. Backend on Render
 1. New → Blueprint → connect this GitHub repo. Render reads `render.yaml`
